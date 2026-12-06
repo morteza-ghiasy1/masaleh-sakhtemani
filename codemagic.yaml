@@ -1,0 +1,23 @@
+workflows:
+  android-workflow:
+    name: Masaleh Sakhtemani Android
+    max_build_duration: 60
+    environment:
+      flutter: stable
+    scripts:
+      - name: Extract project ZIP
+        script: |
+          unzip -o masaleh_sakhtemani_integrated_source_v02.zip -d extracted
+      - name: Build Android APK
+        script: |
+          FLUTTER_DIR=$(find extracted -name pubspec.yaml -printf '%h\n' | head -n 1)
+          if [ -z "$FLUTTER_DIR" ]; then
+            echo "Flutter project not found"
+            exit 1
+          fi
+          cd "$FLUTTER_DIR"
+          flutter create --platforms=android .
+          flutter pub get
+          flutter build apk --release
+    artifacts:
+      - "**/build/app/outputs/flutter-apk/*.apk"
