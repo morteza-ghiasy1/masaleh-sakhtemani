@@ -16,7 +16,7 @@ jobs:
 
       - name: Find and extract project ZIP
         run: |
-          Replace source ZIP with fixed v08
+          ZIP_FILE="masaleh_sakhtemani_geo_v08.zip"
           if [ ! -f "$ZIP_FILE" ]; then
             echo "Project ZIP not found: $ZIP_FILE"
             exit 1
