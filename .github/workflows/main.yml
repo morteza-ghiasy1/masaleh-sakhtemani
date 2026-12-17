@@ -53,8 +53,8 @@ jobs:
 
       - name: Set Persian app name
         working-directory: ${{ env.PROJECT_DIR }}
-        run: dart run flutter_launcher_name:main
-
+        python scripts/set_app_name.py
+        
       - name: Build APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: flutter build apk --release
