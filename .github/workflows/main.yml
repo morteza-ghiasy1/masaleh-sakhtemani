@@ -53,7 +53,7 @@ jobs:
 
       - name: Set Persian app name
         working-directory: ${{ env.PROJECT_DIR }}
-        python scripts/set_app_name.py
+        run: python scripts/set_app_name.py
         
       - name: Build APK
         working-directory: ${{ env.PROJECT_DIR }}
