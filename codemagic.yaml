@@ -7,7 +7,7 @@ workflows:
     scripts:
       - name: Extract project ZIP
         script: |
-          unzip -o masaleh_sakhtemani_integrated_source_v05.zip -d extracted
+          unzip -o masaleh_sakhtemani_geo_v11_3_flutter_ci_strict_fixed.zip -d extracted
       - name: Build Android APK
         script: |
           FLUTTER_DIR=$(find extracted -name pubspec.yaml -printf '%h\n' | head -n 1)
