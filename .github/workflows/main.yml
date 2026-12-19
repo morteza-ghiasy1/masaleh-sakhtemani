@@ -1,3 +1,4 @@
+
 name: Build Android APK
 
 on:
@@ -16,19 +17,23 @@ jobs:
 
       - name: Find and extract project ZIP
         run: |
-          ```bash
-ZIP_FILE="masaleh_sakhtemani_geo_v11_4_persian_rtl.zip"
+          ZIP_FILE="masaleh_sakhtemani_geo_v11_4_persian_rtl.zip"
+
           if [ ! -f "$ZIP_FILE" ]; then
             echo "Project ZIP not found: $ZIP_FILE"
             exit 1
           fi
-          mkdir source
+
+          mkdir -p source
           unzip -q "$ZIP_FILE" -d source
+
           PUBSPEC=$(find source -name pubspec.yaml -print -quit)
+
           if [ -z "$PUBSPEC" ]; then
             echo "Flutter pubspec.yaml not found"
             exit 1
           fi
+
           PROJECT_DIR=$(dirname "$PUBSPEC")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
@@ -46,16 +51,12 @@ ZIP_FILE="masaleh_sakhtemani_geo_v11_4_persian_rtl.zip"
 
       - name: Prepare Android project
         working-directory: ${{ env.PROJECT_DIR }}
-        run: flutter create --platforms=android,ios .
+        run: flutter create --platforms=android .
 
       - name: Install dependencies
         working-directory: ${{ env.PROJECT_DIR }}
         run: flutter pub get
 
-      - name: Set Persian app name
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: python scripts/set_app_name.py
-        
       - name: Build APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: flutter build apk --release
