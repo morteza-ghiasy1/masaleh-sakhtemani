@@ -1,3 +1,4 @@
+
 workflows:
   android-workflow:
     name: Masaleh Sakhtemani Android
@@ -10,7 +11,16 @@ workflows:
       - name: Extract project ZIP
         script: |
           set -e
-          unzip -o masaleh_sakhtemani_geo_v11_4_persian_rtl.zip -d extracted
+
+          ZIP_FILE="masaleh_sakhtemani_geo_v11_4_persian_rtl.zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "Project ZIP not found: $ZIP_FILE"
+            exit 1
+          fi
+
+          mkdir -p extracted
+          unzip -o "$ZIP_FILE" -d extracted
 
       - name: Prepare Flutter project
         script: |
@@ -29,19 +39,20 @@ workflows:
           flutter create --platforms=android .
           flutter pub get
 
-      - name: Fix Android SDK versions
+      - name: Force file_picker compile SDK 36
         script: |
           set -e
 
           FLUTTER_DIR=$(find extracted -name pubspec.yaml -printf '%h\n' | head -n 1)
           PUB_CACHE_DIR="${PUB_CACHE:-$HOME/.pub-cache}"
 
-          python3 - "$FLUTTER_DIR/android" "$PUB_CACHE_DIR" <<'PY'
+          python3 - "$PUB_CACHE_DIR" "$FLUTTER_DIR/android" <<'PY'
           import sys
           import re
           from pathlib import Path
 
           roots = [Path(sys.argv[1]), Path(sys.argv[2])]
+          found = False
 
           for root in roots:
               if not root.exists():
@@ -49,43 +60,58 @@ workflows:
 
               for pattern in ("build.gradle", "build.gradle.kts"):
                   for file in root.rglob(pattern):
+                      if "file_picker" not in str(file):
+                          continue
+
                       content = file.read_text(errors="replace")
 
                       updated = re.sub(
-                          r'^(\s*compileSdk(?:Version)?\s*(?:=\s*)?).*$',
+                          r'(?m)^(\s*compileSdk(?:Version)?\s*(?:=\s*)?).*$',
                           r'\g<1>36',
-                          content,
-                          flags=re.MULTILINE
+                          content
                       )
 
                       if updated != content:
                           file.write_text(updated)
                           print("Updated:", file)
+                          found = True
+
+          if not found:
+              raise SystemExit(
+                  "ERROR: file_picker compileSdk declaration was not found or changed."
+              )
           PY
 
-      - name: Build Android APK with retry
+          echo "file_picker compileSdk check completed."
+
+      - name: Build Android APK
         script: |
           set -e
 
           FLUTTER_DIR=$(find extracted -name pubspec.yaml -printf '%h\n' | head -n 1)
+
+          if [ -z "$FLUTTER_DIR" ]; then
+            echo "Flutter project not found"
+            exit 1
+          fi
+
           cd "$FLUTTER_DIR"
 
-          for attempt in 1 2 3; do
-            echo "Build attempt: $attempt"
+          flutter build apk --release
 
-            if flutter build apk --release; then
-              echo "APK build completed successfully."
-              exit 0
-            fi
+      - name: Verify APK
+        script: |
+          set -e
 
-            if [ "$attempt" -lt 3 ]; then
-              echo "Build failed. Waiting before retry..."
-              sleep 60
-            fi
-          done
+          APK=$(find extracted -path '*/build/app/outputs/flutter-apk/app-release.apk' -print -quit)
 
-          echo "APK build failed after 3 attempts."
-          exit 1
+          if [ -z "$APK" ]; then
+            echo "APK file not found"
+            exit 1
+          fi
+
+          echo "APK successfully created:"
+          ls -lh "$APK"
 
     artifacts:
-      - "**/build/app/outputs/flutter-apk/*.apk"
+      - "extracted/**/build/app/outputs/flutter-apk/*.apk"
