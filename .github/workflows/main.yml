@@ -16,7 +16,8 @@ jobs:
 
       - name: Find and extract project ZIP
         run: |
-          ZIP_FILE="masaleh_sakhtemani_geo_v11_3_flutter_ci_strict_fixed.zip"
+          ```bash
+ZIP_FILE="masaleh_sakhtemani_geo_v11_4_persian_rtl.zip"
           if [ ! -f "$ZIP_FILE" ]; then
             echo "Project ZIP not found: $ZIP_FILE"
             exit 1
