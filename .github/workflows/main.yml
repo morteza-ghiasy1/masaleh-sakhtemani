@@ -7,16 +7,23 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Find and extract project ZIP
+        shell: bash
         run: |
+          set -e
+
           ZIP_FILE="masaleh_sakhtemani_geo_v11_4_persian_rtl.zip"
 
           if [ ! -f "$ZIP_FILE" ]; then
@@ -37,6 +44,8 @@ jobs:
           PROJECT_DIR=$(dirname "$PUBSPEC")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
+          echo "Flutter project found: $PROJECT_DIR"
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
@@ -51,18 +60,86 @@ jobs:
 
       - name: Prepare Android project
         working-directory: ${{ env.PROJECT_DIR }}
-        run: flutter create --platforms=android .
+        run: |
+          set -e
+          flutter create --platforms=android .
+          flutter pub get
 
-      - name: Install dependencies
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: flutter pub get
+      - name: Install Android SDK 36
+        run: |
+          set -e
+
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+
+          if [ ! -f "$SDKMANAGER" ]; then
+            SDKMANAGER=$(command -v sdkmanager)
+          fi
+
+          yes | "$SDKMANAGER" --licenses || true
+          "$SDKMANAGER" "platforms;android-36"
+
+      - name: Fix file_picker compileSdk
+        run: |
+          set -e
+
+          python3 <<'PY'
+          import re
+          from pathlib import Path
+
+          cache = Path.home() / ".pub-cache"
+          files = list(cache.glob("**/file_picker-*/android/build.gradle"))
+          files += list(cache.glob("**/file_picker-*/android/build.gradle.kts"))
+
+          if not files:
+              raise SystemExit("ERROR: file_picker Gradle file not found")
+
+          changed = False
+
+          for file in files:
+              content = file.read_text(errors="replace")
+
+              pattern = r'(?m)^(\s*)compileSdk(?:Version)?\s*(?:=\s*)?.*$'
+
+              if re.search(pattern, content):
+                  if file.suffix == ".kts":
+                      replacement = r'\g<1>compileSdk = 36'
+                  else:
+                      replacement = r'\g<1>compileSdk 36'
+
+                  updated = re.sub(pattern, replacement, content)
+
+                  if updated != content:
+                      file.write_text(updated)
+                      changed = True
+                      print("Updated:", file)
+
+          if not changed:
+              raise SystemExit(
+                  "ERROR: No file_picker compileSdk declaration was updated"
+              )
+
+          print("file_picker compileSdk update completed")
+          PY
+
+      - name: Verify file_picker SDK
+        run: |
+          set -e
+
+          grep -R -n "compileSdk" "$HOME/.pub-cache/hosted" \
+            --include="build.gradle" \
+            --include="build.gradle.kts" \
+            | grep "file_picker-" || true
 
       - name: Build APK
         working-directory: ${{ env.PROJECT_DIR }}
-        run: flutter build apk --release
+        run: |
+          set -e
+          flutter build apk --release
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: masaleh-sakhtemani-apk
           path: ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
