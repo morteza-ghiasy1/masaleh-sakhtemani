@@ -1,32 +1,75 @@
+
 workflows:
   android-workflow:
     name: Masaleh Sakhtemani Android
     max_build_duration: 60
+
     environment:
       flutter: stable
+
     scripts:
       - name: Extract project ZIP
         script: |
+          set -e
           unzip -o masaleh_sakhtemani_geo_v11_3_flutter_ci_strict_fixed.zip -d extracted
-      - name: Build Android APK
+
+      - name: Prepare Flutter project
         script: |
+          set -e
+
           FLUTTER_DIR=$(find extracted -name pubspec.yaml -printf '%h\n' | head -n 1)
+
           if [ -z "$FLUTTER_DIR" ]; then
             echo "Flutter project not found"
             exit 1
           fi
+
           cd "$FLUTTER_DIR"
-flutter create --platforms=android .
 
-sed -i 's/compileSdkVersion 34/compileSdkVersion 36/g' android/app/build.gradle
-sed -i 's/compileSdk = 34/compileSdk = 36/g' android/app/build.gradle
+          flutter create --platforms=android .
+          flutter pub get
 
-flutter pub get
+      - name: Fix Android SDK versions
+        script: |
+          set -e
 
-find "$HOME/.pub-cache" -name "build.gradle" -type f -exec sed -i 's/compileSdkVersion 34/compileSdkVersion 36/g; s/compileSdk 34/compileSdk 36/g' {} \;
+          PUB_CACHE_DIR="${PUB_CACHE:-$HOME/.pub-cache}"
 
-find "$HOME/.pub-cache" -name "build.gradle.kts" -type f -exec sed -i 's/compileSdk = 34/compileSdk = 36/g' {} \;
+          python3 - "$PWD/android" "$PUB_CACHE_DIR" <<'PY'
+          import sys
+          import re
+          from pathlib import Path
 
-flutter build apk --release
+          roots = [Path(sys.argv[1]), Path(sys.argv[2])]
+
+          for root in roots:
+              if not root.exists():
+                  continue
+
+              for pattern in ("build.gradle", "build.gradle.kts"):
+                  for file in root.rglob(pattern):
+                      content = file.read_text(errors="replace")
+
+                      updated = re.sub(
+                          r'^(\s*compileSdk(?:Version)?\s*(?:=\s*)?).*$',
+                          r'\g<1>36',
+                          content,
+                          flags=re.MULTILINE
+                      )
+
+                      if updated != content:
+                          file.write_text(updated)
+                          print("Updated:", file)
+
+          PY
+
+          echo "Android SDK configuration updated."
+
+      - name: Build Android APK
+        script: |
+          set -e
+          cd "$FLUTTER_DIR"
+          flutter build apk --release
+
     artifacts:
       - "**/build/app/outputs/flutter-apk/*.apk"
