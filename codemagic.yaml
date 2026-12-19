@@ -11,7 +11,7 @@ workflows:
       - name: Extract project ZIP
         script: |
           set -e
-          unzip -o masaleh_sakhtemani_geo_v11_3_flutter_ci_strict_fixed.zip -d extracted
+          unzip -o masaleh_sakhtemani_geo_v11_4_persian_rtl.zip -d extracted
 
       - name: Prepare Flutter project
         script: |
