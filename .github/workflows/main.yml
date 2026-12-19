@@ -22,9 +22,9 @@ jobs:
       - name: Find and extract project ZIP
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
 
-          ZIP_FILE="masaleh_sakhtemani_geo_v11_4_persian_rtl.zip"
+          ZIP_FILE="masaleh_sakhtemani_geo_v11_4_persian_rtl_name_fixed.zip"
 
           if [ ! -f "$ZIP_FILE" ]; then
             echo "Project ZIP not found: $ZIP_FILE"
@@ -61,13 +61,54 @@ jobs:
       - name: Prepare Android project
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
-          set -e
+          set -euo pipefail
           flutter create --platforms=android .
           flutter pub get
 
+      - name: Set Persian Android app name
+        working-directory: ${{ env.PROJECT_DIR }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+
+          if [ ! -f "$MANIFEST" ]; then
+            echo "AndroidManifest.xml not found"
+            exit 1
+          fi
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text(encoding="utf-8")
+
+          if 'android:label=' in s:
+              s = re.sub(
+                  r'android:label="[^"]*"',
+                  'android:label="مصالح ساختمانی"',
+                  s,
+                  count=1
+              )
+          else:
+              s = re.sub(
+                  r'<application\b',
+                  '<application android:label="مصالح ساختمانی"',
+                  s,
+                  count=1
+              )
+
+          p.write_text(s, encoding="utf-8")
+          print("Persian app label configured.")
+          PY
+
+          grep -n 'android:label=' "$MANIFEST"
+
       - name: Install Android SDK 36
         run: |
-          set -e
+          set -euo pipefail
 
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
 
@@ -80,7 +121,7 @@ jobs:
 
       - name: Fix file_picker compileSdk
         run: |
-          set -e
+          set -euo pipefail
 
           python3 <<'PY'
           import re
@@ -123,7 +164,7 @@ jobs:
 
       - name: Verify file_picker SDK
         run: |
-          set -e
+          set -euo pipefail
 
           grep -R -n "compileSdk" "$HOME/.pub-cache/hosted" \
             --include="build.gradle" \
@@ -133,7 +174,7 @@ jobs:
       - name: Build APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
-          set -e
+          set -euo pipefail
           flutter build apk --release
 
       - name: Upload APK
