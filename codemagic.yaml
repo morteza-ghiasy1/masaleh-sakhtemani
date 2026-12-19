@@ -6,6 +6,7 @@ workflows:
 
     environment:
       flutter: stable
+      java: 17
 
     scripts:
       - name: Extract project ZIP
@@ -16,13 +17,15 @@ workflows:
 
           if [ ! -f "$ZIP_FILE" ]; then
             echo "Project ZIP not found: $ZIP_FILE"
+            echo "Available ZIP files:"
+            ls -lh *.zip 2>/dev/null || true
             exit 1
           fi
 
           mkdir -p extracted
           unzip -o "$ZIP_FILE" -d extracted
 
-      - name: Prepare Flutter project
+      - name: Prepare Flutter project and Persian app name
         script: |
           set -e
 
@@ -39,42 +42,84 @@ workflows:
           flutter create --platforms=android .
           flutter pub get
 
-      - name: Force file_picker compile SDK 36
-        script: |
-          set -e
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
 
-          FLUTTER_DIR=$(find extracted -name pubspec.yaml -printf '%h\n' | head -n 1)
-          PUB_CACHE_DIR="${PUB_CACHE:-$HOME/.pub-cache}"
+          if [ ! -f "$MANIFEST" ]; then
+            echo "AndroidManifest.xml not found"
+            exit 1
+          fi
 
-          python3 - "$PUB_CACHE_DIR" "$FLUTTER_DIR/android" <<'PY'
+          python3 - "$MANIFEST" <<'PY'
           import sys
           import re
           from pathlib import Path
 
-          roots = [Path(sys.argv[1]), Path(sys.argv[2])]
+          path = Path(sys.argv[1])
+          content = path.read_text(encoding="utf-8")
+
+          content, count = re.subn(
+              r'android:label="[^"]*"',
+              'android:label="مصالح ساختمانی"',
+              content,
+              count=1
+          )
+
+          if count == 0:
+              raise SystemExit("Could not find android:label in manifest")
+
+          path.write_text(content, encoding="utf-8")
+          print("Persian launcher label set successfully.")
+          PY
+
+      - name: Install Android SDK 36
+        script: |
+          set -e
+
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
+          fi
+
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "Android sdkmanager not found"
+            exit 1
+          fi
+
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Force file_picker compile SDK 36
+        script: |
+          set -e
+
+          PUB_CACHE_DIR="${PUB_CACHE:-$HOME/.pub-cache}"
+
+          python3 - "$PUB_CACHE_DIR" <<'PY'
+          import sys
+          import re
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
           found = False
 
-          for root in roots:
-              if not root.exists():
-                  continue
+          for pattern in ("build.gradle", "build.gradle.kts"):
+              for file in root.rglob(pattern):
+                  if "file_picker" not in str(file):
+                      continue
 
-              for pattern in ("build.gradle", "build.gradle.kts"):
-                  for file in root.rglob(pattern):
-                      if "file_picker" not in str(file):
-                          continue
+                  content = file.read_text(errors="replace")
 
-                      content = file.read_text(errors="replace")
+                  updated, count = re.subn(
+                      r'(?m)^(\s*compileSdk(?:Version)?\s*(?:=\s*)?).*$',
+                      r'\g<1>36',
+                      content
+                  )
 
-                      updated = re.sub(
-                          r'(?m)^(\s*compileSdk(?:Version)?\s*(?:=\s*)?).*$',
-                          r'\g<1>36',
-                          content
-                      )
-
-                      if updated != content:
-                          file.write_text(updated)
-                          print("Updated:", file)
-                          found = True
+                  if count:
+                      file.write_text(updated)
+                      print("Updated:", file)
+                      found = True
 
           if not found:
               raise SystemExit(
@@ -82,19 +127,11 @@ workflows:
               )
           PY
 
-          echo "file_picker compileSdk check completed."
-
       - name: Build Android APK
         script: |
           set -e
 
           FLUTTER_DIR=$(find extracted -name pubspec.yaml -printf '%h\n' | head -n 1)
-
-          if [ -z "$FLUTTER_DIR" ]; then
-            echo "Flutter project not found"
-            exit 1
-          fi
-
           cd "$FLUTTER_DIR"
 
           flutter build apk --release
