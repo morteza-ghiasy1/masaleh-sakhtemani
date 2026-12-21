@@ -14,7 +14,6 @@ workflows:
           set -e
 
           ZIP_FILE="masaleh_sakhtemani_geo_v11_4_persian_rtl.zip"
-
           if [ ! -f "$ZIP_FILE" ]; then
             echo "Project ZIP not found: $ZIP_FILE"
             echo "Available ZIP files:"
